@@ -1,0 +1,14 @@
+.env
+src/.env
+src/vendor/
+src/node_modules/
+src/public/build/
+src/storage/*.key
+src/storage/logs/*
+src/storage/framework/cache/*
+src/storage/framework/sessions/*
+src/storage/framework/views/*
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

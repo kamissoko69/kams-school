@@ -1,0 +1,33 @@
+Tu travailles sur le projet SaaS multi-écoles KAMSTECH SCHOOL (Laravel 13, PHP 8.4, MySQL 8.4, Docker Compose).
+Pour développer un nouveau module de A à Z, tu DOIS suivre strictement cette procédure sans sauter d’étape :
+
+1. LIRE L’EXISTANT AVANT D’ÉCRIRE :
+   - Lis `src/routes/web.php`, `src/app/Support/SchoolRole.php`, `src/app/Models/School.php`, `src/resources/views/school/layout.blade.php` et un contrôleur + une vue récente (ex. `TimetableController` ou `AssessmentController`) pour respecter les conventions exactes du projet.
+   - Ne devine jamais les colonnes ni les classes CSS : vérifie les migrations et le layout existant.
+
+2. CONCEVOIR LA BASE DE DONNÉES (MULTI-TENANT STRICT) :
+   - Chaque table métier doit avoir `school_id` et des clés étrangères composites `([col_id, school_id]) -> table([id, school_id])` (n’utilise jamais `nullOnDelete()` sur une FK composite quand `school_id` est NOT NULL).
+   - Ajoute `unique(['id', 'school_id'])` sur toute table susceptible d’être référencée plus tard.
+   - Les montants financiers utilisent `decimal(12, 2)` en XOF, jamais de `float`.
+   - Assure la compatibilité MySQL 8.4 ET SQLite `:memory:` (utilisé pour les tests).
+
+3. ÉCRIRE MODÈLES, SERVICES ET CONTRÔLEURS SÉCURISÉS :
+   - Ajoute les relations inverses dans `School.php` et les modèles liés avec les bons types de retour (`HasMany`, `HasOne`, `HasManyThrough`, `BelongsTo`).
+   - Dans CHAQUE méthode `show`, `edit`, `update`, `destroy` ou action par ID, re-scope obligatoirement par `$school->...()->whereKey($model->id)->firstOrFail()` pour bloquer tout accès croisé (IDOR) entre écoles.
+   - Dans les validations (`Rule::exists`, `Rule::unique`), filtre toujours par `school_id` (et `whereNull('deleted_at')` si SoftDeletes, et vérifie que les entités liées appartiennent au même élève/classe).
+   - Utilise `DB::transaction` + `School::whereKey($school->id)->lockForUpdate()` pour toute génération de numéro séquentiel (matricules, reçus, factures).
+   - Protège chaque route avec le middleware `school.role:...` via les constantes de `App\Support\SchoolRole` (ne laisse pas des rôles non autorisés accéder aux routes sensibles).
+
+4. INTERFACE BLADE COHÉRENTE (SANS TAILWIND) :
+   - IMPORTANT : `school/layout.blade.php` n’utilise PAS Tailwind CSS. N’utilise pas de classes Tailwind (`bg-blue-600`, `grid-cols-...`, etc.). Utilise uniquement les classes CSS du layout : `page-heading`, `stats`, `stat`, `panel`, `panel-head`, `filters`, `table-wrap`, `form-grid`, `field`, `form-actions`, `btn`, `btn-primary`, `btn-light`, `pill`, `empty`, `pagination`.
+   - En Blade, utilise `@forelse ... @empty ... @endforelse` (jamais `@foreach` avec `@empty`).
+   - N’écris jamais `{{ $var }}` dans `@section('title', '...')` (fais `'Titre ' . $var`).
+   - Vérifie que chaque flux a un parcours complet dans l’interface (y compris la création des tables de référence), puis active le lien dans `layout.blade.php` et la carte dans `home.blade.php`.
+
+5. TESTS AUTOMATISÉS & VÉRIFICATION RÉELLE OBLIGATOIRES :
+   - N’écris jamais de données de test directement sur MySQL : `tests/TestCase.php` force SQLite `:memory:`. Utilise des modèles complets dans tes fixtures (sans inventer de factories inexistantes).
+   - Écris des tests Feature couvrant : le parcours métier complet, la validation, les permissions par rôle (`SchoolRole`), et l’isolation multi-tenant (`403` autre école, `404` IDOR par ID, rejet validation cross-tenant).
+   - Avant de dire que c’est terminé, exécute dans le conteneur :
+     1) `docker exec kamstech-school-app-1 php artisan migrate --force`
+     2) `docker exec kamstech-school-app-1 ./vendor/bin/phpunit --filter=NomDeTonTest`
+   - Si un test échoue, lis la stack trace, corrige le code et relance jusqu’à obtenir `OK` avec 0 erreur.
